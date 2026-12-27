@@ -15,6 +15,34 @@ Avant qu'un agent IA ne lance un « skill » (un petit programme), ce workflow :
 « n-witen » est **n8n** (prononcé « n-huit-n ») : c'est l'outil qui orchestre le workflow. Son conteneur
 s'appelle `n-witen`.
 
+## Aperçu
+
+![Démo animée : le skill sain est autorisé, le skill malveillant déclenche une alerte puis est rejeté par un relecteur](docs/assets/demo-validation-humaine.gif)
+
+*Démo complète dans le tableau de bord (accélérée) : soumission du skill sain, autorisé et lancé ; soumission
+du skill malveillant, alerte à 10/10 ; rejet par un relecteur humain.
+[Version vidéo MP4](docs/assets/demo-validation-humaine.mp4).*
+
+### Tableau de bord de validation humaine
+
+| Skill sain autorisé | Skill malveillant en alerte | Skill malveillant rejeté |
+| --- | --- | --- |
+| [![Skill sain autorisé](docs/assets/dashboard-skill-sain-autorise.png)](docs/assets/dashboard-skill-sain-autorise.png) | [![Skill malveillant en alerte](docs/assets/dashboard-skill-malveillant-alerte.png)](docs/assets/dashboard-skill-malveillant-alerte.png) | [![Skill malveillant rejeté](docs/assets/dashboard-skill-malveillant-rejete.png)](docs/assets/dashboard-skill-malveillant-rejete.png) |
+| `text_stats` : aucun comportement détecté (0/10), le skill est lancé automatiquement et sa sortie s'affiche. | `pdf_compressor` : 7 comportements dépassent le seuil de 6, dont `curl \| sh` (10/10) et la lecture de la clé SSH (9/10). Les boutons Approuver et Rejeter attendent un relecteur. | Après le rejet, le skill est bloqué et la décision est enregistrée avec le nom du relecteur. |
+
+### Workflow n8n (« n-witen »)
+
+![Workflow n8n « n-witen · Skill Guard » : webhook, analyse, test du seuil, branche alerte avec attente de validation humaine, branche autorisation](docs/assets/n8n-workflow-skill-guard.png)
+
+*Le workflow dans l'éditeur n8n. En haut, la branche « alerte » : ouverture de la revue, réponse 202, nœud
+Wait en attente de la décision humaine, puis lancement ou blocage. En bas, la branche « autorisé » : lancement
+direct et réponse 200.*
+
+![Exécution n8n en pause sur le nœud « Attente validation humaine »](docs/assets/n8n-execution-attente-validation.png)
+
+*Une exécution du skill malveillant, en pause (« Waiting ») sur le nœud « Attente validation humaine » jusqu'à
+la décision prise dans le tableau de bord.*
+
 ## Architecture
 
 | Service | Rôle | Accès |
@@ -39,9 +67,80 @@ Webhook POST /webhook/skill-gate
 Le service refuse aussi de lui-même tout lancement d'un skill en attente de revue ou rejeté : la règle ne
 dépend pas seulement du workflow.
 
+## Installation des dépendances
+
+Toutes les dépendances d'exécution tournent dans des conteneurs : sur la machine hôte, seuls Docker et
+Git sont nécessaires.
+
+| Dépendance | Version | Où elle est définie | Rôle |
+| --- | --- | --- | --- |
+| Docker Engine + Docker Compose v2 | Engine 24 ou plus récent | hôte | Construit et lance la stack |
+| `ollama/ollama` | `latest` | `docker-compose.yml` | Serveur du modèle local |
+| Modèle `qwen2.5:3b` | Q4_K_M, environ 2 Go | `SLM_MODEL` | Analyse des skills |
+| `n8nio/n8n` | `3.7.6` | `docker-compose.yml` | Orchestration du workflow |
+| `caddy` | `2` | `docker-compose.yml` (profil `proxy`) | Reverse proxy HTTPS, optionnel |
+| `python` | `3.12-slim` | `Dockerfile` | Image de base du service `skill-guard` |
+| `fastapi` | `0.115.6` | `requirements.txt` | API et tableau de bord |
+| `uvicorn[standard]` | `0.34.0` | `requirements.txt` | Serveur HTTP |
+| `httpx` | `0.28.1` | `requirements.txt` | Appels à Ollama et à n8n |
+| `pydantic` | `2.10.4` | `requirements.txt` | Validation des données |
+| `pytest` | dernière version | développement uniquement | Tests unitaires |
+
+Matériel conseillé : 4 cœurs CPU, 8 Go de RAM, 8 Go d'espace disque libre (images et modèle). Aucun GPU
+n'est requis ; l'analyse d'un skill prend de quelques secondes à une minute sur CPU.
+
+**1. Installer Docker et Docker Compose**
+
+- Linux :
+
+  ```bash
+  curl -fsSL https://get.docker.com | sudo sh
+  sudo usermod -aG docker "$USER"   # puis fermez et rouvrez la session
+  docker compose version            # vérifie que Compose v2 est présent
+  ```
+
+- macOS et Windows : installez [Docker Desktop](https://docs.docker.com/desktop/), qui inclut Compose, et
+  donnez-lui au moins 8 Go de mémoire (Settings > Resources).
+
+**2. Récupérer le projet**
+
+```bash
+git clone https://github.com/tecuzin/skill-guard.git
+cd skill-guard
+```
+
+**3. (Optionnel) Ajuster la configuration**
+
+```bash
+cp .env.example .env   # seuil, modèle, ports, domaines HTTPS
+```
+
+**4. Télécharger les images et construire le service d'analyse**
+
+```bash
+docker compose pull ollama n8n
+docker compose build skill-guard
+```
+
+**5. Télécharger le modèle à l'avance** (sinon c'est fait au premier `docker compose up`)
+
+```bash
+docker compose up -d ollama
+docker compose run --rm model-pull
+```
+
+Vérifiez ensuite que le modèle est présent avec `docker compose exec ollama ollama list`.
+
+**6. (Optionnel) Environnement Python local**, pour les tests ou la ligne de commande sans Docker
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt pytest
+```
+
 ## Lancer la démo
 
-Prérequis : Docker avec Compose, environ 4 Go de disque pour les images et le modèle.
+Une fois les dépendances installées :
 
 ```bash
 docker compose up --build
@@ -120,8 +219,9 @@ Internet, protégez-le, par exemple avec `basic_auth` dans le `Caddyfile`.
 
 ## Développement
 
+Avec l'environnement Python local décrit à l'étape 6 de l'installation :
+
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 DATA_DIR=/tmp/skill-guard .venv/bin/python -m pytest -q
 ```
 
