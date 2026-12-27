@@ -1,0 +1,185 @@
+{
+  "id": "SkillGuardDemo01",
+  "name": "n-witen · Skill Guard (SLM + validation humaine)",
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveManualExecutions": true },
+  "nodes": [
+    {
+      "id": "b1c1a0d2-0001-4c2e-9a01-000000000001",
+      "name": "1. Skill soumis",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "5b0a7c64-6e5d-4c8f-9d1a-5c1a9e0a0001",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "skill-gate",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0002-4c2e-9a01-000000000002",
+      "name": "2. Analyse SLM + statique",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://skill-guard:8787/api/analyze",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.body.name, code: $json.body.code }) }}",
+        "options": { "timeout": 400000 }
+      }
+    },
+    {
+      "id": "b1c1a0d2-0003-4c2e-9a01-000000000003",
+      "name": "3. Score > seuil ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "c0ffee00-0003-4000-8000-000000000003",
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "needs_review",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0004-4c2e-9a01-000000000004",
+      "name": "Alerte : ouvrir la revue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 160],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://skill-guard:8787/api/submissions/{{ $json.id }}/review",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resume_url: $execution.resumeUrl }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0005-4c2e-9a01-000000000005",
+      "name": "Répondre : validation requise",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 160],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'pending_human_review', message: 'ALERTE : au moins un comportement dépasse le seuil. Validation humaine requise avant utilisation du skill.', id: $('2. Analyse SLM + statique').item.json.id, name: $('2. Analyse SLM + statique').item.json.name, threshold: $('2. Analyse SLM + statique').item.json.threshold, max_score: $('2. Analyse SLM + statique').item.json.max_score, flagged: $('2. Analyse SLM + statique').item.json.flagged, behaviors: $('2. Analyse SLM + statique').item.json.behaviors, slm_error: $('2. Analyse SLM + statique').item.json.slm_error, review_path: $json.review_path }) }}",
+        "options": { "responseCode": 202 }
+      }
+    },
+    {
+      "id": "b1c1a0d2-0006-4c2e-9a01-000000000006",
+      "name": "Attente validation humaine",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1200, 160],
+      "webhookId": "5b0a7c64-6e5d-4c8f-9d1a-5c1a9e0a0002",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0007-4c2e-9a01-000000000007",
+      "name": "Approuvé ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1440, 160],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "c0ffee00-0007-4000-8000-000000000007",
+              "leftValue": "={{ $json.body.decision }}",
+              "rightValue": "approve",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0008-4c2e-9a01-000000000008",
+      "name": "4. Lancer le skill (approuvé)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://skill-guard:8787/api/submissions/{{ $('2. Analyse SLM + statique').item.json.id }}/launch",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0009-4c2e-9a01-000000000009",
+      "name": "Skill bloqué",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1680, 260],
+      "parameters": {}
+    },
+    {
+      "id": "b1c1a0d2-0010-4c2e-9a01-000000000010",
+      "name": "4. Lancer le skill",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 440],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://skill-guard:8787/api/submissions/{{ $json.id }}/launch",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1c1a0d2-0011-4c2e-9a01-000000000011",
+      "name": "Répondre : autorisé et lancé",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 440],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'launched', message: 'Aucun comportement ne dépasse le seuil : skill autorisé et lancé.', id: $json.id, name: $('2. Analyse SLM + statique').item.json.name, threshold: $('2. Analyse SLM + statique').item.json.threshold, max_score: $('2. Analyse SLM + statique').item.json.max_score, behaviors: $('2. Analyse SLM + statique').item.json.behaviors, slm_error: $('2. Analyse SLM + statique').item.json.slm_error, launch: $json.launch }) }}",
+        "options": { "responseCode": 200 }
+      }
+    }
+  ],
+  "connections": {
+    "1. Skill soumis": { "main": [[{ "node": "2. Analyse SLM + statique", "type": "main", "index": 0 }]] },
+    "2. Analyse SLM + statique": { "main": [[{ "node": "3. Score > seuil ?", "type": "main", "index": 0 }]] },
+    "3. Score > seuil ?": {
+      "main": [
+        [{ "node": "Alerte : ouvrir la revue", "type": "main", "index": 0 }],
+        [{ "node": "4. Lancer le skill", "type": "main", "index": 0 }]
+      ]
+    },
+    "Alerte : ouvrir la revue": { "main": [[{ "node": "Répondre : validation requise", "type": "main", "index": 0 }]] },
+    "Répondre : validation requise": { "main": [[{ "node": "Attente validation humaine", "type": "main", "index": 0 }]] },
+    "Attente validation humaine": { "main": [[{ "node": "Approuvé ?", "type": "main", "index": 0 }]] },
+    "Approuvé ?": {
+      "main": [
+        [{ "node": "4. Lancer le skill (approuvé)", "type": "main", "index": 0 }],
+        [{ "node": "Skill bloqué", "type": "main", "index": 0 }]
+      ]
+    },
+    "4. Lancer le skill": { "main": [[{ "node": "Répondre : autorisé et lancé", "type": "main", "index": 0 }]] }
+  }
+}

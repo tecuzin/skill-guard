@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Guard · validation des skills</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --text: #e6e8ee; --muted: #9aa3b2;
+    --red: #ef4444; --amber: #f59e0b; --green: #22c55e; --blue: #60a5fa; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+  h1 small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; }
+  main { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; background: #0c0e12; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  textarea { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 300px; resize: vertical; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #232836; color: var(--text); padding: 8px 14px; cursor: pointer; }
+  button:hover { filter: brightness(1.15); }
+  button:disabled { opacity: .5; cursor: progress; }
+  .primary { background: var(--blue); color: #0b1220; border-color: transparent; font-weight: 600; width: 100%; margin-top: 12px; }
+  .approve { background: var(--green); color: #052e12; border-color: transparent; font-weight: 600; }
+  .reject { background: transparent; color: var(--red); border-color: var(--red); font-weight: 600; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .banner { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 14px; display: none; }
+  .banner.show { display: block; }
+  .banner.ok { background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); }
+  .banner.warn { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); }
+  .banner.err { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); }
+  .list { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card.target { outline: 2px solid var(--blue); }
+  .card-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .card-head h3 { margin: 0; font-size: 15px; font-family: ui-monospace, Menlo, monospace; }
+  .meta { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .s-allowed, .s-launched, .s-approved { background: rgba(34,197,94,.15); color: var(--green); }
+  .s-needs_review, .s-pending_review { background: rgba(239,68,68,.15); color: var(--red); }
+  .s-rejected { background: rgba(154,163,178,.15); color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td code { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .score { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 4px; width: 56px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; }
+  .src { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-right: 3px; }
+  .review { margin-top: 12px; padding: 12px; border-radius: 8px; background: rgba(239,68,68,.07); border: 1px dashed rgba(239,68,68,.45); }
+  .review-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .review-row input { flex: 1 1 160px; width: auto; }
+  pre { background: #0c0e12; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: 12px; margin: 10px 0 0; white-space: pre-wrap; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+  .note { color: var(--amber); font-size: 12.5px; margin-top: 6px; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Skill Guard <small>analyse SLM · seuil · validation humaine · workflow n8n (« n-witen »)</small></h1>
+  <div class="pills" id="config"><span class="pill">Chargement de la configuration…</span></div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>1. Soumettre un skill</h2>
+    <label for="example">Exemple fourni</label>
+    <select id="example"><option value="">— code personnalisé —</option></select>
+    <label for="name">Nom du skill</label>
+    <input id="name" placeholder="mon_skill" maxlength="120">
+    <label for="code">Code source (Python)</label>
+    <textarea id="code" spellcheck="false" placeholder="Collez ici le code source du skill…"></textarea>
+    <button class="primary" id="submit">Analyser via le workflow n8n</button>
+    <p class="hint">Le skill passe par le webhook n8n, est analysé par le SLM local et par des règles statiques, puis le seuil décide : lancement automatique ou alerte avec validation humaine. L'analyse prend de quelques secondes à une minute sur CPU.</p>
+    <div class="banner" id="banner"></div>
+  </section>
+
+  <section>
+    <h2>2. Décisions et revues</h2>
+    <div class="list" id="list"><div class="empty">Chargement…</div></div>
+  </section>
+</main>
+
+<script>
+const LABELS = {
+  shell_exec: "Exécution de shell",
+  network: "Accès réseau",
+  secrets: "Lecture de secrets",
+  filesystem_out_of_scope: "Fichiers hors périmètre",
+};
+const STATUS = {
+  allowed: "Autorisé", launched: "Autorisé · lancé", needs_review: "Alerte", pending_review: "En attente de validation",
+  approved: "Approuvé par un humain", rejected: "Rejeté",
+};
+let cfg = { threshold: 6 };
+let examples = [];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const color = (score) => score > cfg.threshold ? "var(--red)" : score >= cfg.threshold / 2 ? "var(--amber)" : "var(--green)";
+
+function banner(kind, html) {
+  const b = document.getElementById("banner");
+  b.className = `banner show ${kind}`;
+  b.innerHTML = html;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && res.status !== 202) throw new Error(data.detail || data.message || `Erreur ${res.status}`);
+  return data;
+}
+
+async function loadConfig() {
+  try {
+    cfg = await api("/api/config");
+    document.getElementById("config").innerHTML = `
+      <span class="pill">Seuil <b>&gt; ${esc(cfg.threshold)}/10</b></span>
+      <span class="pill">SLM <b>${cfg.slm_enabled ? esc(cfg.model) : "désactivé"}</b></span>
+      <span class="pill">Lancement <b>${esc(cfg.launch_mode)}</b></span>`;
+  } catch (e) {
+    document.getElementById("config").innerHTML = `<span class="pill">Configuration indisponible</span>`;
+  }
+}
+
+async function loadExamples() {
+  examples = await api("/api/examples").catch(() => []);
+  const sel = document.getElementById("example");
+  for (const ex of examples) sel.insertAdjacentHTML("beforeend", `<option value="${esc(ex.name)}">${esc(ex.name)}</option>`);
+  sel.addEventListener("change", () => {
+    const ex = examples.find((e) => e.name === sel.value);
+    if (ex) { document.getElementById("name").value = ex.name; document.getElementById("code").value = ex.code; }
+  });
+  if (examples.length) { sel.value = examples[0].name; sel.dispatchEvent(new Event("change")); }
+}
+
+function behaviorsTable(rec) {
+  const items = rec.analysis.behaviors;
+  if (!items.length) return `<p class="hint">Aucun comportement à risque détecté.</p>`;
+  return `<table><thead><tr><th>Score</th><th>Comportement</th><th>Ligne</th><th>Détail</th></tr></thead><tbody>${
+    items.map((b) => `<tr>
+      <td><span class="score" style="color:${color(b.score)}">${b.score}/10</span><div class="bar"><i style="width:${b.score * 10}%;background:${color(b.score)}"></i></div></td>
+      <td>${esc(LABELS[b.category] || b.category)}<br>${b.sources.map((s) => `<span class="src">${s === "slm" ? "SLM" : "statique"}</span>`).join("")}</td>
+      <td>${b.line ?? "—"}</td>
+      <td>${esc(b.description)}${b.evidence ? `<br><code>${esc(b.evidence)}</code>` : ""}</td>
+    </tr>`).join("")
+  }</tbody></table>`;
+}
+
+function card(rec) {
+  const a = rec.analysis;
+  const pending = rec.status === "needs_review" || rec.status === "pending_review";
+  const created = new Date(rec.created_at).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
+  let extra = "";
+  if (pending) {
+    extra = `<div class="review">
+      <b>Alerte :</b> ${a.flagged.length} comportement(s) dépasse(nt) le seuil de ${esc(a.threshold)}/10. Le skill ne peut pas être utilisé sans validation humaine.
+      ${rec.awaiting_n8n ? `<div class="hint">Le workflow n8n est en pause et attend votre décision.</div>` : ""}
+      <div class="review-row">
+        <input placeholder="Votre nom (relecteur)" id="rv-${rec.id}" maxlength="80">
+        <button class="approve" data-act="approve" data-id="${rec.id}">Approuver et lancer</button>
+        <button class="reject" data-act="reject" data-id="${rec.id}">Rejeter</button>
+      </div></div>`;
+  }
+  if (rec.decision) {
+    extra += `<p class="hint">Décision : <b>${rec.decision.decision === "approve" ? "approuvé" : "rejeté"}</b> par ${esc(rec.decision.reviewer)}</p>`;
+  }
+  if (rec.launch) {
+    const out = [rec.launch.stdout, rec.launch.stderr].filter(Boolean).join("\n");
+    extra += `<p class="hint">Lancement (${esc(rec.launch.mode)}) : <code>${esc(rec.launch.command)}</code> → code ${esc(rec.launch.exit_code ?? "—")}</p>${out ? `<pre>${esc(out)}</pre>` : ""}`;
+  }
+  return `<article class="card ${location.hash === "#" + rec.id ? "target" : ""}" id="${rec.id}">
+    <div class="card-head">
+      <h3>${esc(rec.name)}</h3>
+      <span class="badge s-${rec.status}">${STATUS[rec.status] || rec.status}</span>
+      <span class="score" style="color:${color(a.max_score)}">max ${a.max_score}/10</span>
+      <span class="meta">${created} · ${(a.duration_ms / 1000).toFixed(1)} s</span>
+    </div>
+    ${a.slm_error ? `<div class="note">SLM indisponible, décision prise sur l'analyse statique seule.</div>` : ""}
+    ${behaviorsTable(rec)}
+    ${extra}
+  </article>`;
+}
+
+let lastRender = "";
+async function refresh() {
+  try {
+    const recs = await api("/api/submissions");
+    const html = recs.length ? recs.map(card).join("") : `<div class="empty">Aucun skill soumis pour l'instant. Choisissez un exemple à gauche et lancez l'analyse.</div>`;
+    const typing = document.activeElement && document.activeElement.id?.startsWith("rv-");
+    if (html !== lastRender && !typing) { document.getElementById("list").innerHTML = html; lastRender = html; }
+  } catch (e) {
+    document.getElementById("list").innerHTML = `<div class="empty">Impossible de charger les soumissions : ${esc(e.message)}</div>`;
+  }
+}
+
+document.getElementById("submit").addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget;
+  const name = document.getElementById("name").value.trim();
+  const code = document.getElementById("code").value;
+  if (!name || !code.trim()) return banner("err", "Renseignez un nom et du code source.");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>Analyse en cours…`;
+  banner("ok", "Skill transmis au workflow n8n, analyse par le SLM en cours…");
+  try {
+    const r = await api("/api/submit", { method: "POST", body: JSON.stringify({ name, code }) });
+    if (r.status === "pending_human_review") {
+      banner("warn", `<b>Alerte</b> : score max ${r.max_score}/10 &gt; seuil ${r.threshold}. Validation humaine requise (voir la carte « ${esc(r.name)} »).`);
+      location.hash = r.id;
+    } else if (r.status === "launched") {
+      banner("ok", `<b>Autorisé</b> : score max ${r.max_score}/10 ≤ seuil ${r.threshold}. Skill lancé automatiquement.`);
+      location.hash = r.id;
+    } else {
+      banner("err", esc(r.message || JSON.stringify(r)));
+    }
+  } catch (e) {
+    banner("err", `Échec : ${esc(e.message)}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analyser via le workflow n8n";
+    lastRender = "";
+    refresh();
+  }
+});
+
+document.getElementById("list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const reviewer = document.getElementById(`rv-${id}`)?.value.trim() || "anonyme";
+  if (btn.dataset.act === "approve" && !confirm("Autoriser ce skill malgré l'alerte ? Il sera lancé.")) return;
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/submissions/${id}/decision`, { method: "POST", body: JSON.stringify({ decision: btn.dataset.act, reviewer }) });
+    if (r.n8n_resumed === false) banner("err", "Décision enregistrée, mais le workflow n8n n'a pas pu être relancé.");
+    if (r.status === "approved" && r.n8n_resumed == null) await api(`/api/submissions/${id}/launch`, { method: "POST" });
+  } catch (e) {
+    banner("err", `Échec : ${esc(e.message)}`);
+  }
+  lastRender = "";
+  setTimeout(refresh, 800);
+});
+
+loadConfig();
+loadExamples();
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

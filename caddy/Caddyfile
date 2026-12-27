@@ -1,0 +1,12 @@
+# Public domains get a Let's Encrypt certificate automatically (ports 80 and 443 must be
+# reachable from the internet). *.localhost names get one from Caddy's local CA.
+
+{$N8N_DOMAIN:n8n.localhost} {
+	encode gzip
+	reverse_proxy n8n:5678
+}
+
+{$GUARD_DOMAIN:guard.localhost} {
+	encode gzip
+	reverse_proxy skill-guard:8787
+}
