@@ -43,6 +43,8 @@ direct et réponse 200.*
 *Une exécution du skill malveillant, en pause (« Waiting ») sur le nœud « Attente validation humaine » jusqu'à
 la décision prise dans le tableau de bord.*
 
+Pour comparer ce POC aux produits commerciaux existants, voir [alternatives.md](alternatives.md).
+
 ## Architecture
 
 | Service | Rôle | Accès |
